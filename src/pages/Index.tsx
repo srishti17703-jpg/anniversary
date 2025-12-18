@@ -5,13 +5,16 @@ import CountdownSection from '@/components/CountdownSection';
 import SurpriseCard from '@/components/SurpriseCard';
 import AnniversarySection from '@/components/AnniversarySection';
 import PhotoGallery from '@/components/PhotoGallery';
+import PuzzleGame from '@/components/PuzzleGame';
 import LoveLetter from '@/components/LoveLetter';
 import Footer from '@/components/Footer';
 
 const Index = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [showSurprise, setShowSurprise] = useState(false);
+  const [letterUnlocked, setLetterUnlocked] = useState(false);
   const anniversaryRef = useRef<HTMLDivElement>(null);
+  const letterRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Show loading screen for 3 seconds
@@ -28,6 +31,13 @@ const Index = () => {
     setTimeout(() => {
       anniversaryRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, 100);
+  };
+
+  const handlePuzzleSolved = () => {
+    setLetterUnlocked(true);
+    setTimeout(() => {
+      letterRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 500);
   };
 
   if (isLoading) {
@@ -53,8 +63,15 @@ const Index = () => {
             {/* Photo Gallery */}
             <PhotoGallery />
             
-            {/* Love Letter */}
-            <LoveLetter />
+            {/* Puzzle Game to unlock letter */}
+            {!letterUnlocked && <PuzzleGame onSolved={handlePuzzleSolved} />}
+            
+            {/* Love Letter - shown after puzzle solved */}
+            {letterUnlocked && (
+              <div ref={letterRef}>
+                <LoveLetter />
+              </div>
+            )}
           </div>
         )}
         
