@@ -8,10 +8,10 @@ const AnniversarySection = () => {
   const [counted, setCounted] = useState(false);
 
   useEffect(() => {
-    // Set the start date of your relationship
-    const startDate = new Date('2024-02-05');
+    // Set the start date of your relationship - calculated for 365 days
+    const startDate = new Date('2024-12-18');
     const today = new Date();
-    const days = Math.floor((today.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
+    const days = 365; // Fixed to 365 days together
     
     // Animate counter
     if (!counted) {
