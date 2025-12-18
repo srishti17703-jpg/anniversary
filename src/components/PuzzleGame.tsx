@@ -6,73 +6,160 @@ interface PuzzleGameProps {
   onSolved: () => void;
 }
 
-const PuzzleGame = ({ onSolved }: PuzzleGameProps) => {
-  const [tiles, setTiles] = useState<number[]>([]);
-  const [moves, setMoves] = useState(0);
-  const [isSolved, setIsSolved] = useState(false);
-  const [showConfetti, setShowConfetti] = useState(false);
+const WORDS_TO_FIND = ['BACHA', 'BABY', 'BITCH', 'KUKU', 'HARSH'];
+const GRID_SIZE = 8;
 
-  // Initialize puzzle - 3x3 grid (8 tiles + 1 empty)
+const PuzzleGame = ({ onSolved }: PuzzleGameProps) => {
+  const [grid, setGrid] = useState<string[][]>([]);
+  const [foundWords, setFoundWords] = useState<string[]>([]);
+  const [selectedCells, setSelectedCells] = useState<[number, number][]>([]);
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [foundCells, setFoundCells] = useState<Set<string>>(new Set());
+  const [showConfetti, setShowConfetti] = useState(false);
+  const isSolved = foundWords.length === WORDS_TO_FIND.length;
+
   useEffect(() => {
-    initializePuzzle();
+    generateGrid();
   }, []);
 
-  const initializePuzzle = () => {
-    // Create a solvable puzzle
-    const solved = [1, 2, 3, 4, 5, 6, 7, 8, 0];
-    let shuffled = [...solved];
-    
-    // Shuffle with valid moves to ensure solvability
-    for (let i = 0; i < 50; i++) {
-      const emptyIndex = shuffled.indexOf(0);
-      const validMoves = getValidMoves(emptyIndex);
-      const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
-      [shuffled[emptyIndex], shuffled[randomMove]] = [shuffled[randomMove], shuffled[emptyIndex]];
+  useEffect(() => {
+    if (isSolved && !showConfetti) {
+      setShowConfetti(true);
+      setTimeout(() => {
+        onSolved();
+      }, 2000);
     }
+  }, [isSolved, showConfetti, onSolved]);
+
+  const generateGrid = () => {
+    // Create empty grid
+    const newGrid: string[][] = Array(GRID_SIZE).fill(null).map(() => 
+      Array(GRID_SIZE).fill('')
+    );
+
+    // Place words in grid
+    const directions = [
+      [0, 1],   // horizontal
+      [1, 0],   // vertical
+      [1, 1],   // diagonal down-right
+    ];
+
+    WORDS_TO_FIND.forEach(word => {
+      let placed = false;
+      let attempts = 0;
+
+      while (!placed && attempts < 100) {
+        const dir = directions[Math.floor(Math.random() * directions.length)];
+        const startRow = Math.floor(Math.random() * GRID_SIZE);
+        const startCol = Math.floor(Math.random() * GRID_SIZE);
+
+        if (canPlaceWord(newGrid, word, startRow, startCol, dir[0], dir[1])) {
+          placeWord(newGrid, word, startRow, startCol, dir[0], dir[1]);
+          placed = true;
+        }
+        attempts++;
+      }
+    });
+
+    // Fill empty cells with random letters
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    for (let i = 0; i < GRID_SIZE; i++) {
+      for (let j = 0; j < GRID_SIZE; j++) {
+        if (newGrid[i][j] === '') {
+          newGrid[i][j] = letters[Math.floor(Math.random() * letters.length)];
+        }
+      }
+    }
+
+    setGrid(newGrid);
+    setFoundWords([]);
+    setFoundCells(new Set());
+  };
+
+  const canPlaceWord = (grid: string[][], word: string, row: number, col: number, dRow: number, dCol: number): boolean => {
+    if (row + dRow * word.length > GRID_SIZE || row + dRow * word.length < 0) return false;
+    if (col + dCol * word.length > GRID_SIZE || col + dCol * word.length < 0) return false;
+
+    for (let i = 0; i < word.length; i++) {
+      const newRow = row + i * dRow;
+      const newCol = col + i * dCol;
+      if (grid[newRow][newCol] !== '' && grid[newRow][newCol] !== word[i]) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const placeWord = (grid: string[][], word: string, row: number, col: number, dRow: number, dCol: number) => {
+    for (let i = 0; i < word.length; i++) {
+      grid[row + i * dRow][col + i * dCol] = word[i];
+    }
+  };
+
+  const handleCellMouseDown = (row: number, col: number) => {
+    setIsSelecting(true);
+    setSelectedCells([[row, col]]);
+  };
+
+  const handleCellMouseEnter = (row: number, col: number) => {
+    if (!isSelecting) return;
     
-    setTiles(shuffled);
-    setMoves(0);
-    setIsSolved(false);
-  };
-
-  const getValidMoves = (emptyIndex: number): number[] => {
-    const moves: number[] = [];
-    const row = Math.floor(emptyIndex / 3);
-    const col = emptyIndex % 3;
-
-    if (row > 0) moves.push(emptyIndex - 3); // Up
-    if (row < 2) moves.push(emptyIndex + 3); // Down
-    if (col > 0) moves.push(emptyIndex - 1); // Left
-    if (col < 2) moves.push(emptyIndex + 1); // Right
-
-    return moves;
-  };
-
-  const handleTileClick = (index: number) => {
-    if (isSolved) return;
-
-    const emptyIndex = tiles.indexOf(0);
-    const validMoves = getValidMoves(emptyIndex);
-
-    if (validMoves.includes(index)) {
-      const newTiles = [...tiles];
-      [newTiles[emptyIndex], newTiles[index]] = [newTiles[index], newTiles[emptyIndex]];
-      setTiles(newTiles);
-      setMoves(moves + 1);
-
-      // Check if solved
-      const solved = [1, 2, 3, 4, 5, 6, 7, 8, 0];
-      if (newTiles.every((tile, i) => tile === solved[i])) {
-        setIsSolved(true);
-        setShowConfetti(true);
-        setTimeout(() => {
-          onSolved();
-        }, 2000);
+    const newSelected = [...selectedCells];
+    const lastCell = newSelected[newSelected.length - 1];
+    
+    // Only allow straight lines
+    if (newSelected.length === 1 || isInLine(newSelected, row, col)) {
+      if (!newSelected.some(([r, c]) => r === row && c === col)) {
+        newSelected.push([row, col]);
+        setSelectedCells(newSelected);
       }
     }
   };
 
-  const heartEmojis = ['💕', '💖', '💗', '💘', '💝', '💞', '💟', '❤️'];
+  const isInLine = (cells: [number, number][], row: number, col: number): boolean => {
+    if (cells.length < 2) return true;
+    
+    const dRow = cells[1][0] - cells[0][0];
+    const dCol = cells[1][1] - cells[0][1];
+    
+    const lastCell = cells[cells.length - 1];
+    const newDRow = row - lastCell[0];
+    const newDCol = col - lastCell[1];
+    
+    // Same direction
+    return (dRow === 0 && newDRow === 0 && Math.abs(newDCol) === 1) ||
+           (dCol === 0 && newDCol === 0 && Math.abs(newDRow) === 1) ||
+           (Math.abs(newDRow) === 1 && Math.abs(newDCol) === 1 && 
+            Math.sign(newDRow) === Math.sign(dRow) && Math.sign(newDCol) === Math.sign(dCol));
+  };
+
+  const handleMouseUp = () => {
+    if (!isSelecting) return;
+    
+    // Check if selected cells form a word
+    const selectedWord = selectedCells.map(([r, c]) => grid[r][c]).join('');
+    const reversedWord = selectedWord.split('').reverse().join('');
+    
+    const foundWord = WORDS_TO_FIND.find(word => 
+      (word === selectedWord || word === reversedWord) && !foundWords.includes(word)
+    );
+
+    if (foundWord) {
+      setFoundWords([...foundWords, foundWord]);
+      const newFoundCells = new Set(foundCells);
+      selectedCells.forEach(([r, c]) => newFoundCells.add(`${r}-${c}`));
+      setFoundCells(newFoundCells);
+    }
+
+    setSelectedCells([]);
+    setIsSelecting(false);
+  };
+
+  const isCellSelected = (row: number, col: number) => 
+    selectedCells.some(([r, c]) => r === row && c === col);
+
+  const isCellFound = (row: number, col: number) => 
+    foundCells.has(`${row}-${col}`);
 
   return (
     <section className="min-h-screen flex flex-col items-center justify-center px-4 py-12 relative">
@@ -82,18 +169,18 @@ const PuzzleGame = ({ onSolved }: PuzzleGameProps) => {
         <div className="flex items-center justify-center gap-3 mb-4">
           <Puzzle className="w-8 h-8 text-primary" />
           <h2 className="text-4xl md:text-5xl font-romantic text-foreground">
-            Unlock My Heart
+            Find Our Words
           </h2>
           <Heart className="w-8 h-8 text-primary fill-primary animate-heartbeat" />
         </div>
         <p className="text-lg text-muted-foreground font-body">
-          Solve the puzzle to reveal my love letter 💌
+          Find all the special words to unlock my love letter 💌
         </p>
       </div>
 
-      <div className="bg-card rounded-3xl p-6 md:p-8 shadow-card max-w-sm w-full animate-scale-in">
-        {/* Lock status */}
-        <div className="flex items-center justify-center gap-2 mb-6">
+      <div className="bg-card rounded-3xl p-6 md:p-8 shadow-card max-w-md w-full animate-scale-in">
+        {/* Status */}
+        <div className="flex items-center justify-center gap-2 mb-4">
           {isSolved ? (
             <>
               <Unlock className="w-6 h-6 text-green-500" />
@@ -103,39 +190,78 @@ const PuzzleGame = ({ onSolved }: PuzzleGameProps) => {
           ) : (
             <>
               <Lock className="w-6 h-6 text-primary" />
-              <span className="font-body text-muted-foreground">Moves: {moves}</span>
+              <span className="font-body text-muted-foreground">
+                Found: {foundWords.length}/{WORDS_TO_FIND.length}
+              </span>
             </>
           )}
         </div>
 
-        {/* Puzzle Grid */}
-        <div className="grid grid-cols-3 gap-2 mb-6">
-          {tiles.map((tile, index) => (
-            <button
-              key={index}
-              onClick={() => handleTileClick(index)}
-              disabled={tile === 0 || isSolved}
-              className={`
-                aspect-square rounded-xl font-romantic text-2xl transition-all duration-200
-                ${tile === 0 
-                  ? 'bg-transparent' 
-                  : 'bg-gradient-to-br from-rose-light to-lavender hover:scale-105 hover:shadow-lg active:scale-95 cursor-pointer'
-                }
-                ${isSolved && tile !== 0 ? 'animate-pulse-heart' : ''}
-              `}
+        {/* Words to find */}
+        <div className="flex flex-wrap justify-center gap-2 mb-6">
+          {WORDS_TO_FIND.map(word => (
+            <span
+              key={word}
+              className={`px-3 py-1 rounded-full text-sm font-body transition-all ${
+                foundWords.includes(word)
+                  ? 'bg-green-500/20 text-green-600 line-through'
+                  : 'bg-rose-light/30 text-foreground'
+              }`}
             >
-              {tile !== 0 && (
-                <span className="text-3xl">{heartEmojis[tile - 1]}</span>
-              )}
-            </button>
+              {word}
+            </span>
           ))}
         </div>
 
-        {/* Instructions or Success message */}
+        {/* Word Search Grid */}
+        <div 
+          className="grid gap-1 select-none mb-6"
+          style={{ gridTemplateColumns: `repeat(${GRID_SIZE}, 1fr)` }}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
+          onTouchEnd={handleMouseUp}
+        >
+          {grid.map((row, rowIndex) =>
+            row.map((cell, colIndex) => (
+              <button
+                key={`${rowIndex}-${colIndex}`}
+                className={`
+                  aspect-square rounded-lg font-body text-lg font-bold flex items-center justify-center
+                  transition-all duration-150 cursor-pointer
+                  ${isCellFound(rowIndex, colIndex)
+                    ? 'bg-green-500/30 text-green-700'
+                    : isCellSelected(rowIndex, colIndex)
+                    ? 'bg-primary text-primary-foreground scale-110'
+                    : 'bg-rose-light/20 text-foreground hover:bg-rose-light/40'
+                  }
+                `}
+                onMouseDown={() => handleCellMouseDown(rowIndex, colIndex)}
+                onMouseEnter={() => handleCellMouseEnter(rowIndex, colIndex)}
+                onTouchStart={() => handleCellMouseDown(rowIndex, colIndex)}
+                onTouchMove={(e) => {
+                  const touch = e.touches[0];
+                  const element = document.elementFromPoint(touch.clientX, touch.clientY);
+                  if (element?.getAttribute('data-row') && element?.getAttribute('data-col')) {
+                    handleCellMouseEnter(
+                      parseInt(element.getAttribute('data-row')!),
+                      parseInt(element.getAttribute('data-col')!)
+                    );
+                  }
+                }}
+                data-row={rowIndex}
+                data-col={colIndex}
+              >
+                {cell}
+              </button>
+            ))
+          )}
+        </div>
+
+        {/* Instructions or Success */}
         {isSolved ? (
           <div className="text-center animate-bounce-soft">
             <p className="font-romantic text-xl text-primary">
-              You did it! 🎉
+              You found them all! 🎉
             </p>
             <p className="font-body text-sm text-muted-foreground mt-2">
               Opening my heart for you...
@@ -144,13 +270,13 @@ const PuzzleGame = ({ onSolved }: PuzzleGameProps) => {
         ) : (
           <div className="text-center">
             <p className="font-body text-sm text-muted-foreground">
-              Tap tiles next to the empty space to move them
+              Drag across letters to select words
             </p>
             <button
-              onClick={initializePuzzle}
+              onClick={generateGrid}
               className="mt-4 px-4 py-2 bg-rose-light/30 hover:bg-rose-light/50 rounded-full font-body text-sm text-foreground transition-colors"
             >
-              Shuffle Again
+              New Grid
             </button>
           </div>
         )}
